@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/FufanLu/AgentWorkflow/schema/review-request.schema.json",
+  "title": "Review request marker",
+  "description": "Written by the agent via `wf request-review` when implementation and self-tests are complete. It requests human review; it never approves it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "request_id",
+    "task_id",
+    "branch",
+    "summary",
+    "requested_at_unix_ms"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "branch": { "type": "string", "minLength": 1, "maxLength": 255 },
+    "summary": { "type": "string", "maxLength": 2000 },
+    "requested_at_unix_ms": { "type": "integer", "minimum": 0 }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/FufanLu/AgentWorkflow/schema/blocked.schema.json",
+  "title": "Blocked marker",
+  "description": "Written by the agent via `wf blocked` when work cannot proceed without outside input. Removed by `wf unblocked` when the blocker is resolved.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "blocked_id",
+    "task_id",
+    "branch",
+    "reason",
+    "blocked_at_unix_ms"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "blocked_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "branch": { "type": "string", "minLength": 1, "maxLength": 255 },
+    "reason": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "blocked_at_unix_ms": { "type": "integer", "minimum": 0 }
+  }
+}

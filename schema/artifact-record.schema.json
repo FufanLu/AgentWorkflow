@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/FufanLu/AgentWorkflow/schema/artifact-record.schema.json",
+  "title": "Artifact record",
+  "description": "One JSON line appended to .workflow/artifacts.jsonl by `wf attach-artifact` for each attached file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "artifact_id",
+    "task_id",
+    "branch",
+    "original_name",
+    "stored_name",
+    "size",
+    "sha256",
+    "attached_at_unix_ms"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "artifact_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "branch": { "type": "string", "minLength": 1, "maxLength": 255 },
+    "original_name": { "type": "string", "minLength": 1, "maxLength": 255 },
+    "stored_name": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "size": { "type": "integer", "minimum": 0 },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "attached_at_unix_ms": { "type": "integer", "minimum": 0 }
+  }
+}

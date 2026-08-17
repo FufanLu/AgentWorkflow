@@ -1,0 +1,13 @@
+#!/bin/sh
+# AgentWorkflow post-commit hook.
+#
+# Install:
+#   cp hooks/post-commit.hook .git/hooks/post-commit
+#   chmod +x .git/hooks/post-commit
+#
+# Every commit hands the workflow layer a chance to consume pending markers:
+# a review request opens the configured action (e.g. a draft PR), a blocked
+# notice fires once, artifacts are announced. Everything lands in
+# .workflow/events.jsonl.
+
+exec wf consume
