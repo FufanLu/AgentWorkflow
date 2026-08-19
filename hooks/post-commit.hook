@@ -5,9 +5,16 @@
 #   cp hooks/post-commit.hook .git/hooks/post-commit
 #   chmod +x .git/hooks/post-commit
 #
-# Every commit hands the workflow layer a chance to consume pending markers:
-# a review request opens the configured action (e.g. a draft PR), a blocked
-# notice fires once, artifacts are announced. Everything lands in
-# .workflow/events.jsonl.
+# ⚠️ Check the order your agent actually works in before relying on this.
+#
+# The protocol has the agent verify, then report — so it usually commits *first* and runs
+# `wf request-review` after. This hook has already fired by then, and the marker sits
+# unconsumed until somebody commits again. Every commit hands the layer a chance to consume
+# whatever is pending; it cannot consume a marker that does not exist yet.
+#
+# Use hooks/agent-wrapper.sh instead if your agent reports after its last commit — it runs
+# once the agent has finished, which is after every marker it is going to write. This hook
+# is the right choice when the agent reports before committing, or as a safety net
+# alongside the wrapper (they are safe to combine: `wf consume` takes a lock).
 
 exec wf consume

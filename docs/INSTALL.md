@@ -30,8 +30,8 @@ wf init
 This creates:
 
 ```text
-.workflow/
-├── .workflow.env          # TASK_ID + BRANCH (identity; do not commit)
+.workflow.env              # TASK_ID + BRANCH (identity) — at the project ROOT, not inside
+.workflow/                 #   .workflow/, so gitignoring the directory does not cover it
 ├── actions.yaml           # what consume should do per event kind
 ├── CONVENTIONS.md         # project conventions the agent reads first
 ├── artifacts/             # attached evidence files
@@ -40,7 +40,13 @@ This creates:
 └── state.json             # consumer bookkeeping
 ```
 
-Add `.workflow/` to the project's `.gitignore`.
+Add **both** to the project's `.gitignore` — the identity file sits at the repository root,
+so one line does not cover it:
+
+```gitignore
+.workflow/
+.workflow.env
+```
 
 ## 4. Configure actions
 
@@ -62,13 +68,36 @@ run without a shell. `actions.json` with the same shape works too.
 
 ## 5. Wire the consumer
 
-The agent writes markers; someone else consumes them. Pick one:
+The agent writes markers; someone else consumes them.
 
-- **git hook**: `cp hooks/post-commit.hook .git/hooks/post-commit && chmod +x .git/hooks/post-commit`
-- **agent wrapper**: call the agent through `hooks/agent-wrapper.sh`
-- **manual**: run `wf consume` after the agent finishes
+- **agent wrapper** (start here): call the agent through `hooks/agent-wrapper.sh`. It runs
+  once the agent has finished, which is after every marker it was going to write.
+- **git hook**: `cp hooks/post-commit.hook .git/hooks/post-commit && chmod +x .git/hooks/post-commit`.
+  ⚠️ Check the order your agent works in first. The protocol has it verify, then report — so
+  it usually commits *before* running `wf request-review`, and this hook has already fired by
+  then. Right when the agent reports before committing, or as a safety net beside the wrapper.
+- **manual**: run `wf consume` yourself.
 
-## 6. Done
+They are safe to combine: `wf consume` takes an exclusive lock, so two of them racing produce
+one set of actions, not two.
+
+## 6. Stop the agent from consuming its own request
+
+**This is the step that makes the invariant real, and it is not in this repository.** Nothing
+in `wf` can stop an agent from running `wf consume` — same binary, same permissions, same
+shell. The layer's own README says as much: it is a discipline layer, not a sandbox.
+
+The enforcement point is your agent host's permission layer. In Claude Code, one line in
+`.claude/settings.json`:
+
+```json
+{ "permissions": { "deny": ["Bash(wf consume:*)"] } }
+```
+
+Other hosts have an equivalent. Without one of them, "the agent can request, it cannot
+approve" is a sentence in a document rather than a property of the system.
+
+## 7. Done
 
 Give the agent a task. It will keep a live plan, ask when ambiguous, run
 self-tests, then run `wf request-review`. The hook (or wrapper) turns that

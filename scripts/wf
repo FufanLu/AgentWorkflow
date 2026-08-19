@@ -9,6 +9,7 @@ The agent never runs `wf consume`. Requesting is not approving.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -21,6 +22,11 @@ import time
 import uuid
 from pathlib import Path
 
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows has no flock
+    fcntl = None
+
 WORKFLOW_DIR = ".workflow"
 IDENTITY = ".workflow.env"
 ACTIONS_YAML = "actions.yaml"
@@ -30,6 +36,7 @@ CONSUMED = "consumed"
 ARTIFACTS_DIR = "artifacts"
 ARTIFACT_LOG = "artifacts.jsonl"
 STATE = "state.json"
+CONSUME_LOCK = "consume.lock"
 CONVENTIONS = "CONVENTIONS.md"
 
 MAX_MARKER_BYTES = 8192
@@ -425,7 +432,14 @@ def load_actions(root):
 
 
 def run_action(root, kind, command, mapping):
-    parts = shlex.split(command)
+    try:
+        parts = shlex.split(command)
+    except ValueError as error:
+        # A summary is free text and this command was built by substituting it in. One
+        # apostrophe inside a single-quoted placeholder is enough to leave the quoting
+        # unbalanced, and an uncaught ValueError here kills `consume` mid-run — which then
+        # leaves the marker unarchived and the event already written.
+        return {"exit_code": -1, "output_tail": f"command could not be split: {error}"}
     env = dict(os.environ)
     env["WORKFLOW_TASK_ID"] = mapping.get("task_id", "")
     env["WORKFLOW_BRANCH"] = mapping.get("branch", "")
@@ -581,9 +595,14 @@ def cmd_blocked(root, reason):
             read_json_file(marker, "blocked.json"), "blocked"
         )
         check_identity_match(existing, identity, "blocked")
+        # Do not suggest deleting the marker here. SKILL.md tells the agent never to delete
+        # one it wrote, and a tool that offers the forbidden way out is the reason rules get
+        # ignored. `wf unblocked` is the sanctioned exit, and it records the resolution.
         fail(
-            "already blocked; resolve the blocker and run `wf unblocked`, "
-            "or rewrite the marker by removing blocked.json"
+            f"already blocked: {existing['reason']}\n"
+            "Resolve that blocker and run `wf unblocked` first. If this is a second, "
+            "different blocker, say so to the human — one marker holds one reason, and "
+            "editing .workflow/ by hand is never the answer."
         )
     atomic_write_json(
         marker,
@@ -681,6 +700,11 @@ def consume_review(root, identity):
     )
     if consumed.exists():
         fail(f"this review request was already consumed ({consumed.name})")
+    # The marker is archived *before* the actions run, and that order is load-bearing: an
+    # action that takes the process down would otherwise leave the marker in place with its
+    # event already written, so the next `consume` records the same request a second time.
+    # The audit log is the one thing here that has to be exactly true.
+    os.replace(marker, consumed)
     append_event(
         root,
         {"type": "review_requested", **payload, "consumed_at_unix_ms": now_ms()},
@@ -693,7 +717,6 @@ def consume_review(root, identity):
         "marker": str(marker),
     }
     run_actions(root, "review_requested", mapping)
-    os.replace(marker, consumed)
     info(f"consumed review request {payload['request_id']}")
     return 1
 
@@ -759,10 +782,37 @@ def consume_artifacts(root, identity):
     return processed
 
 
+@contextlib.contextmanager
+def consume_lock(root):
+    """One consumer at a time.
+
+    The install doc offers three wirings — a git hook, a wrapper, and running it by hand —
+    and nothing stops a project from having two of them. Without this, one review request
+    becomes two draft PRs: both consumers validate the same marker before either archives
+    it. Moving the archive earlier narrows that window but does not close it, and the loser
+    of the race then fails on a marker that is already gone.
+
+    Where `fcntl` does not exist (Windows) this degrades to no lock, which is the behaviour
+    every platform had before.
+    """
+    handle = open(wf_dir(root) / CONSUME_LOCK, "a+", encoding="utf-8")
+    try:
+        if fcntl is not None:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        handle.close()
+
+
 def cmd_consume(root):
     identity = load_identity(root)
     ensure_workflow_dir(root)
     load_actions(root)
+    with consume_lock(root):
+        _consume_all(root, identity)
+
+
+def _consume_all(root, identity):
     total = 0
     total += consume_review(root, identity)
     total += consume_blocked(root, identity)
